@@ -1,0 +1,1062 @@
+{
+  "schema": "e01-design-vectors",
+  "version": 1,
+  "task": "E01",
+  "owner": "DeepSeek",
+  "status": "design-only-pending-S01",
+  "description": "规则级输入输出/性质样例，配合 E01_TEST_DESIGN.md 使用。本文件不是测试运行结果；S01 冻结 shared 类型、PRNG、错误码和枚举后转换为 Vitest 可执行用例与 golden。",
+  "conventions": {
+    "seats": "按顺时针排列的有序玩家 ID 数组。",
+    "roles": {
+      "LORD": "君侯",
+      "GUARD": "禁卫",
+      "REBEL": "叛军",
+      "USURPER": "权臣"
+    },
+    "phases": "设计记号：HERO_SELECT/PREPARE/ORDER/SUPPLY/ACTION/DISCARD/END；自动阶段执行后停在下一个选择点，最终枚举名以 S01 为准。",
+    "orders": "NORMAL 常规 / ASSAULT 强攻 / GUARD 固守 / PLAN 调度。",
+    "statuses": [
+      "deterministic-design：按现有规则即可确定的性质断言。",
+      "golden-pending-S01：S01 冻结 PRNG/枚举/共享数据后补精确值或完整快照。",
+      "baseline-pending-decision：采用测试设计中的推荐默认，等待对应 D 编号裁定。"
+    ],
+    "symbols": {
+      "$LORD": "本局真实身份为 LORD 的玩家 ID，由内部状态/正确投影获得。",
+      "$OTHER": "2 人局中除 LORD 外的另一名玩家。",
+      "$draftOrder[i]": "从 LORD 起顺时针排列的第 i 名选将者（i 从 0 开始）。",
+      "$self.hand[-N:]": "当前行动者有序手牌末尾 N 张；用于表示超时/末尾弃牌口径。"
+    },
+    "errorCodes": "INVALID_CONFIG、ILLEGAL_ACTION、NOT_YOUR_TURN 为本设计建议的引擎错误码，最终以 S01 共享枚举为准。"
+  },
+  "vectors": [
+    {
+      "id": "ROLE-01-2P",
+      "categories": [
+        "identity",
+        "normal",
+        "parameterized"
+      ],
+      "status": "baseline-pending-decision",
+      "input": {
+        "operation": "createGame",
+        "config": {
+          "gameId": "g-e01-role-2p",
+          "rulesVersion": "v0.1-design",
+          "seats": [
+            "p1",
+            "p2"
+          ]
+        },
+        "seed": "e01-role-n2-a"
+      },
+      "expect": {
+        "ok": true,
+        "phase": "HERO_SELECT",
+        "roleCounts": {
+          "LORD": 1,
+          "GUARD": 0,
+          "REBEL": 1,
+          "USURPER": 0
+        },
+        "everySeatHasExactlyOneRole": true,
+        "exactlyOneLORD": true,
+        "activeIdRule": "activeId 等于本局 LORD 的 playerId"
+      },
+      "relatedDecisions": [
+        "D03"
+      ]
+    },
+    {
+      "id": "ROLE-01-5P",
+      "categories": [
+        "identity",
+        "normal",
+        "parameterized"
+      ],
+      "status": "baseline-pending-decision",
+      "input": {
+        "operation": "createGame",
+        "config": {
+          "gameId": "g-e01-role-5p",
+          "rulesVersion": "v0.1-design",
+          "seats": [
+            "p1",
+            "p2",
+            "p3",
+            "p4",
+            "p5"
+          ]
+        },
+        "seed": "e01-role-n5-a"
+      },
+      "expect": {
+        "ok": true,
+        "phase": "HERO_SELECT",
+        "roleCounts": {
+          "LORD": 1,
+          "GUARD": 1,
+          "REBEL": 2,
+          "USURPER": 1
+        },
+        "everySeatHasExactlyOneRole": true,
+        "exactlyOneLORD": true,
+        "exactlyOneUSURPER": true,
+        "initialMorale": 3
+      },
+      "relatedDecisions": [
+        "D03",
+        "D10"
+      ]
+    },
+    {
+      "id": "ROLE-03-INVALID-COUNT",
+      "categories": [
+        "identity",
+        "illegal",
+        "boundary"
+      ],
+      "status": "baseline-pending-decision",
+      "relatedDecisions": [
+        "D02"
+      ],
+      "input": {
+        "operation": "createGame",
+        "seats": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6"
+        ],
+        "seed": "e01-invalid-6p"
+      },
+      "expect": {
+        "ok": false,
+        "error": "INVALID_CONFIG",
+        "note": "按推荐默认 v0.1 仅接受 2～5 人。若负责人裁定支持 2～8 人，此向量改为六人角色计数 1/2/2/1。"
+      }
+    },
+    {
+      "id": "ROLE-05-PUBLIC-IDENTITY",
+      "categories": [
+        "identity",
+        "projection",
+        "security"
+      ],
+      "status": "baseline-pending-decision",
+      "construction": "测试内部状态夹具（不新增公共 API）：五名玩家真实身份分别为 p1=LORD, p2=GUARD, p3=REBEL, p4=REBEL, p5=USURPER，全部存活。",
+      "input": {
+        "operation": "projectView",
+        "viewers": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5"
+        ]
+      },
+      "expect": {
+        "forEveryViewer": {
+          "publicRoles": {
+            "p1": "LORD",
+            "p2": null,
+            "p3": null,
+            "p4": null,
+            "p5": null
+          }
+        },
+        "forEachViewerSelf": "self.role 等于该 viewer 的真实身份；非 LORD 的真实身份只出现在自己的 self.role。"
+      },
+      "relatedDecisions": [
+        "D08"
+      ]
+    },
+    {
+      "id": "ROLE-07-RANDOM-ROLE-VARIATION",
+      "categories": [
+        "identity",
+        "normal",
+        "randomness",
+        "golden"
+      ],
+      "status": "golden-pending-S01",
+      "relatedDecisions": [
+        "D01"
+      ],
+      "input": {
+        "operation": "createGame for 32 fixed five-player seeds",
+        "playerCount": 5,
+        "seeds": "e01-role-variation-01 through e01-role-variation-32（固定样本清单；不可运行时随机采样）"
+      },
+      "expect": {
+        "forEverySeedRoleCounts": {
+          "LORD": 1,
+          "GUARD": 1,
+          "REBEL": 2,
+          "USURPER": 1
+        },
+        "distinctLordSeatCountAcrossSamplesAtLeast": 2,
+        "distinctGuardSeatCountAcrossSamplesAtLeast": 2,
+        "distinctUsurperSeatCountAcrossSamplesAtLeast": 2,
+        "rebelSeatsCoverMultipleSeats": true,
+        "note": "防止仅 LORD 随机而 GUARD/USURPER 等固定映射到座位的退化；冻结 PRNG 后记录实际座位样本作为 golden。"
+      }
+    },
+    {
+      "id": "HERO-02-DRAFT-2P",
+      "categories": [
+        "hero-selection",
+        "normal"
+      ],
+      "status": "baseline-pending-decision",
+      "symbolicBindings": {
+        "$LORD": "activeId（建局后必为 LORD）",
+        "$OTHER": "2 人局中另一名玩家"
+      },
+      "input": {
+        "operation": "createGame then applyAction sequence",
+        "config": {
+          "gameId": "g-e01-draft-2p",
+          "rulesVersion": "v0.1-design",
+          "seats": [
+            "p1",
+            "p2"
+          ]
+        },
+        "seed": "e01-draft-2p-a"
+      },
+      "actions": [
+        {
+          "by": "$LORD",
+          "action": {
+            "type": "PICK_HERO",
+            "heroId": "cao_cao"
+          }
+        },
+        {
+          "by": "$OTHER",
+          "action": {
+            "type": "PICK_HERO",
+            "heroId": "liu_bei"
+          }
+        }
+      ],
+      "expect": {
+        "afterStep1": {
+          "ok": true,
+          "phase": "HERO_SELECT",
+          "activeId": "$OTHER",
+          "heroByActor": {
+            "$LORD": "cao_cao"
+          },
+          "remainingHeroExcludes": [
+            "cao_cao"
+          ]
+        },
+        "afterStep2": {
+          "ok": true,
+          "round": 1,
+          "restingPhase": "ORDER",
+          "activeId": "$LORD",
+          "heroByActor": {
+            "$LORD": "cao_cao",
+            "$OTHER": "liu_bei"
+          },
+          "hpByHero": {
+            "cao_cao": 4,
+            "liu_bei": 4
+          },
+          "everyPlayerHandCount": 4,
+          "everyPlayerArmor": 0,
+          "eventsIncludeAutoPhases": [
+            "PREPARE"
+          ],
+          "note": "PREPARE 为自动阶段：引擎运行至下一个选择点，返回状态停在 ORDER。"
+        }
+      },
+      "relatedDecisions": [
+        "D03",
+        "D09"
+      ]
+    },
+    {
+      "id": "HERO-03-DRAFT-5P",
+      "categories": [
+        "hero-selection",
+        "normal",
+        "boundary"
+      ],
+      "status": "baseline-pending-decision",
+      "symbolicBindings": {
+        "$draftOrder[0]": "LORD",
+        "$draftOrder[1]": "LORD 下家",
+        "$draftOrder[2]": "LORD 下下家",
+        "$draftOrder[3]": "顺时针第四位",
+        "$draftOrder[4]": "顺时针第五位"
+      },
+      "input": {
+        "operation": "createGame then sequential PICK_HERO",
+        "seats": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5"
+        ],
+        "seed": "e01-draft-5p-a",
+        "heroesInDraftOrder": [
+          "hua_tuo",
+          "cao_cao",
+          "zhang_liao",
+          "liu_bei",
+          "guan_yu"
+        ]
+      },
+      "expect": {
+        "allFiveOk": true,
+        "heroesChosenExactlyOnce": true,
+        "remainingUnchosenHeroes": [
+          "sun_quan"
+        ],
+        "hpByHero": {
+          "hua_tuo": 3,
+          "cao_cao": 4,
+          "zhang_liao": 4,
+          "liu_bei": 4,
+          "guan_yu": 4
+        },
+        "armorByPlayer": 0,
+        "aliveByPlayer": true,
+        "handCountByPlayer": 4,
+        "round": 1,
+        "restingPhase": "ORDER",
+        "activeId": "$draftOrder[0]"
+      },
+      "relatedDecisions": [
+        "D03",
+        "D09",
+        "D11"
+      ]
+    },
+    {
+      "id": "HERO-06-DUPLICATE-REJECTED",
+      "categories": [
+        "hero-selection",
+        "illegal"
+      ],
+      "status": "deterministic-design",
+      "precondition": "HERO_SELECT；当前选择者 $LORD 已成功选择 cao_cao，下一位 $OTHER 获得选择权。",
+      "input": {
+        "operation": "applyAction",
+        "actor": "$OTHER",
+        "action": {
+          "type": "PICK_HERO",
+          "heroId": "cao_cao"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "ILLEGAL_ACTION",
+        "stateUnchanged": true,
+        "actorStillActive": "$OTHER",
+        "otherHeroIdStillNull": true
+      }
+    },
+    {
+      "id": "RNG-01-REPRODUCIBLE",
+      "categories": [
+        "determinism",
+        "normal"
+      ],
+      "status": "deterministic-design",
+      "input": {
+        "operation": "createGame twice with same config and seed",
+        "config": {
+          "gameId": "g-e01-rng",
+          "rulesVersion": "v0.1-design",
+          "seats": [
+            "p1",
+            "p2",
+            "p3"
+          ]
+        },
+        "seed": "e01-repro-a"
+      },
+      "expect": {
+        "bothOk": true,
+        "statesDeepEqual": true,
+        "rolesEqual": true,
+        "orderedDrawPileInstancesEqual": true,
+        "rngProgressEqual": true,
+        "objectsIndependent": true
+      }
+    },
+    {
+      "id": "DECK-01-COMPOSITION",
+      "categories": [
+        "shuffle",
+        "boundary"
+      ],
+      "status": "deterministic-design",
+      "input": {
+        "operation": "createGame",
+        "playerCount": 2,
+        "seed": "e01-deck-a"
+      },
+      "expect": {
+        "totalPhysicalCards": 80,
+        "allInstanceIdsUnique": true,
+        "countsByName": {
+          "斩击": 24,
+          "格挡": 16,
+          "军粮": 8,
+          "冲锋": 4,
+          "铁壁": 4,
+          "暗渡陈仓": 4,
+          "火烧连营": 3,
+          "草船借箭": 3,
+          "偷袭粮仓": 3,
+          "烽火传书": 3,
+          "破阵长枪": 2,
+          "玄铁重甲": 2,
+          "追风": 2,
+          "八阵图卷": 2
+        },
+        "initialDrawPileCount": 80,
+        "everyInstanceExactlyOnce": true
+      }
+    },
+    {
+      "id": "DECK-07-EMPTY-DRAW-RESHUFFLE",
+      "categories": [
+        "shuffle",
+        "boundary",
+        "empty-pile"
+      ],
+      "status": "deterministic-design",
+      "construction": "内部 DeckManager 纯状态夹具：三名玩家手牌/其他区域不计入本子局；drawPile=[]，discardPile=[d1,d2,d3] 为互异实体，rngProgress=r0。",
+      "input": {
+        "operation": "draw(count=2)"
+      },
+      "expect": {
+        "drawnCount": 2,
+        "drawnIdsSubsetOf": [
+          "d1",
+          "d2",
+          "d3"
+        ],
+        "drawnIdsUnique": true,
+        "drawPileCountAfter": 1,
+        "discardPileCountAfter": 0,
+        "drawnPlusRemainingEqualsOriginalThree": true,
+        "reshuffleTriggered": true,
+        "rngAdvancedByReshuffle": true,
+        "exactOrder": "golden-pending-S01：由冻结 PRNG 与洗牌算法确定"
+      }
+    },
+    {
+      "id": "DECK-09-BOTH-EMPTY",
+      "categories": [
+        "empty-pile",
+        "boundary"
+      ],
+      "status": "deterministic-design",
+      "construction": "内部 DeckManager 纯状态夹具：drawPile=[]，discardPile=[]，rngProgress=r0，手牌为 H。",
+      "input": {
+        "operation": "draw(count=2)"
+      },
+      "expect": {
+        "drawnCount": 0,
+        "handAfter": "与 H 相同",
+        "drawPileCountAfter": 0,
+        "discardPileCountAfter": 0,
+        "rngProgressAfter": "r0（未重洗，不消耗随机数）",
+        "error": null
+      }
+    },
+    {
+      "id": "DECK-13-INVALID-DRAW-INPUT",
+      "categories": [
+        "shuffle",
+        "illegal",
+        "boundary"
+      ],
+      "status": "deterministic-design",
+      "construction": "内部 DeckManager 纯状态夹具：任意非空牌堆/弃牌堆/手牌与 rngProgress=r0。",
+      "invalidInputs": [
+        {
+          "operation": "draw",
+          "count": -1
+        },
+        {
+          "operation": "draw",
+          "count": 1.5
+        },
+        {
+          "operation": "discard",
+          "cardIds": [
+            "not-owned-instance",
+            "not-owned-instance"
+          ]
+        }
+      ],
+      "expect": {
+        "allRejected": true,
+        "errorKind": "带类型参数/非法动作错误（引擎内部契约，S01 后确定具体形状）",
+        "stateUnchanged": true,
+        "rngProgressUnchanged": true
+      }
+    },
+    {
+      "id": "ORDER-10-PLAN-EMPTY-HAND",
+      "categories": [
+        "order",
+        "empty-pile",
+        "boundary",
+        "normal"
+      ],
+      "status": "baseline-pending-decision",
+      "relatedDecisions": [
+        "D03",
+        "D04",
+        "D05"
+      ],
+      "construction": "内部状态夹具：当前为行动者 ORDER 阶段，有序手牌 []，抽牌堆 []，弃牌堆 []，无结算区牌，实际可抽0，斩击已用0。",
+      "input": {
+        "operation": "applyAction",
+        "actor": "$active",
+        "action": {
+          "type": "ORDER",
+          "order": "PLAN"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "drawnCount": 0,
+        "handCountAfterSupply": 0,
+        "forcedDiscardExecuted": false,
+        "restingPhase": "ACTION",
+        "slashLimit": 1,
+        "slashUsed": 0,
+        "rngProgressUnchangedByEmptySupply": true,
+        "thenEndAction": {
+          "ok": true,
+          "discardPhaseSkipped": true,
+          "turnPassedToNextAlive": true
+        },
+        "note": "遵循假定 A4：无牌可弃则跳过 PLAN 强制弃1；不进入零张可选的死锁。"
+      }
+    },
+    {
+      "id": "TURN-02-TWO-PLAYER-FLOW",
+      "categories": [
+        "turn",
+        "phase",
+        "normal",
+        "deterministic-sequence"
+      ],
+      "status": "baseline-pending-decision",
+      "relatedDecisions": [
+        "D03",
+        "D04",
+        "D05",
+        "D06",
+        "D16"
+      ],
+      "symbolicBindings": {
+        "$LORD": "2 人局 LORD",
+        "$OTHER": "2 人局另一名玩家"
+      },
+      "precondition": "2 人局已完成选将：round=1，activeId=$LORD，静止阶段 ORDER，每人手牌4张，HP、护甲按推荐默认；牌堆充足。",
+      "sequence": [
+        {
+          "step": "L-ORDER",
+          "by": "$LORD",
+          "action": {
+            "type": "ORDER",
+            "order": "NORMAL"
+          },
+          "expect": {
+            "ok": true,
+            "autoResolved": [
+              "SUPPLY"
+            ],
+            "restingPhase": "ACTION",
+            "activeId": "$LORD",
+            "round": 1,
+            "handCount": 6,
+            "slashLimit": 1,
+            "slashUsed": 0,
+            "temporaryArmor": 0
+          }
+        },
+        {
+          "step": "L-END",
+          "by": "$LORD",
+          "action": {
+            "type": "END_ACTION"
+          },
+          "expect": {
+            "ok": true,
+            "restingPhase": "DISCARD",
+            "activeId": "$LORD",
+            "handCount": 6,
+            "handLimit": 4,
+            "legalActionsOnly": [
+              "DISCARD"
+            ],
+            "discardCountRequired": 2,
+            "discardSelectable": "本人当前6张手牌"
+          }
+        },
+        {
+          "step": "L-DISCARD",
+          "by": "$LORD",
+          "action": {
+            "type": "DISCARD",
+            "cardIds": "$self.hand[-2:]"
+          },
+          "expect": {
+            "ok": true,
+            "remainingHandIsFirstFourCards": true,
+            "activeId": "$OTHER",
+            "round": 1,
+            "restingPhase": "ORDER",
+            "eventsIncludeAutoPhases": [
+              "END",
+              "PREPARE"
+            ]
+          }
+        },
+        {
+          "step": "R-ORDER-GUARD",
+          "by": "$OTHER",
+          "action": {
+            "type": "ORDER",
+            "order": "GUARD"
+          },
+          "expect": {
+            "ok": true,
+            "activeId": "$OTHER",
+            "round": 1,
+            "restingPhase": "ACTION",
+            "handCount": 6,
+            "temporaryArmor": 1,
+            "normalArmor": 0,
+            "slashLimit": 0,
+            "slashUsed": 0
+          }
+        },
+        {
+          "step": "R-END-AND-DISCARD",
+          "by": "$OTHER",
+          "action": {
+            "type": "END_ACTION"
+          },
+          "expect": {
+            "ok": true,
+            "restingPhase": "DISCARD",
+            "discardCountRequired": 2
+          }
+        },
+        {
+          "step": "R-DISCARD-2",
+          "by": "$OTHER",
+          "action": {
+            "type": "DISCARD",
+            "cardIds": "$self.hand[-2:]"
+          },
+          "expect": {
+            "ok": true,
+            "activeId": "$LORD",
+            "round": 2,
+            "restingPhase": "ORDER",
+            "otherPlayerTemporaryArmorStill": 1,
+            "note": "$OTHER 的临时护甲直到其本人下次 PREPARE 才清；回合已交回 LORD。"
+          }
+        }
+      ]
+    },
+    {
+      "id": "TURN-07-DEAD-SEAT-SKIP",
+      "categories": [
+        "turn",
+        "dead-seat",
+        "boundary",
+        "parameterized"
+      ],
+      "status": "deterministic-design",
+      "construction": "仅 TurnManager 内部纯状态夹具；死亡原因/胜负由 E02 接管，这里只验证下一存活者。",
+      "cases": [
+        {
+          "seats": [
+            "p1",
+            "p2",
+            "p3",
+            "p4",
+            "p5"
+          ],
+          "alive": {
+            "p1": true,
+            "p2": false,
+            "p3": true,
+            "p4": false,
+            "p5": true
+          },
+          "from": "p1",
+          "expectNext": "p3"
+        },
+        {
+          "seats": [
+            "p1",
+            "p2",
+            "p3",
+            "p4",
+            "p5"
+          ],
+          "alive": {
+            "p1": true,
+            "p2": false,
+            "p3": false,
+            "p4": false,
+            "p5": true
+          },
+          "from": "p1",
+          "expectNext": "p5"
+        },
+        {
+          "seats": [
+            "p1",
+            "p2",
+            "p3",
+            "p4",
+            "p5"
+          ],
+          "alive": {
+            "p1": true,
+            "p2": false,
+            "p3": false,
+            "p4": false,
+            "p5": true
+          },
+          "from": "p5",
+          "expectNext": "p1"
+        },
+        {
+          "seats": [
+            "p1",
+            "p2"
+          ],
+          "alive": {
+            "p1": true,
+            "p2": false
+          },
+          "from": "p1",
+          "expectNext": null,
+          "note": "没有其他存活者时返回空/终止标志，不返回死者也不死循环。"
+        }
+      ]
+    },
+    {
+      "id": "ORDER-01-NORMAL",
+      "categories": [
+        "order",
+        "normal"
+      ],
+      "status": "baseline-pending-decision",
+      "relatedDecisions": [
+        "D03",
+        "D04"
+      ],
+      "precondition": "HP=4、手牌4、普通护甲0、临时护甲0、牌堆充足；当前为行动者第1轮 ORDER。",
+      "input": {
+        "operation": "applyAction",
+        "actor": "$active",
+        "action": {
+          "type": "ORDER",
+          "order": "NORMAL"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "drawnCount": 2,
+        "handCount": 6,
+        "drawPileCountDecreasedBy": 2,
+        "slashLimit": 1,
+        "slashUsed": 0,
+        "normalArmor": 0,
+        "temporaryArmor": 0,
+        "restingPhase": "ACTION"
+      }
+    },
+    {
+      "id": "ORDER-02-ASSAULT",
+      "categories": [
+        "order",
+        "normal"
+      ],
+      "status": "baseline-pending-decision",
+      "precondition": "同 ORDER-01。",
+      "input": {
+        "operation": "applyAction",
+        "actor": "$active",
+        "action": {
+          "type": "ORDER",
+          "order": "ASSAULT"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "drawnCount": 1,
+        "handCount": 5,
+        "drawPileCountDecreasedBy": 1,
+        "slashLimit": 2,
+        "slashUsed": 0,
+        "normalArmorIncrement": 0,
+        "temporaryArmorIncrement": 0,
+        "restingPhase": "ACTION"
+      },
+      "relatedDecisions": [
+        "D03",
+        "D04"
+      ]
+    },
+    {
+      "id": "ORDER-03-GUARD",
+      "categories": [
+        "order",
+        "normal",
+        "boundary"
+      ],
+      "status": "baseline-pending-decision",
+      "relatedDecisions": [
+        "D03",
+        "D04",
+        "D16"
+      ],
+      "precondition": "同 ORDER-01。",
+      "input": {
+        "operation": "applyAction",
+        "actor": "$active",
+        "action": {
+          "type": "ORDER",
+          "order": "GUARD"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "drawnCount": 2,
+        "handCount": 6,
+        "slashLimit": 0,
+        "slashUsed": 0,
+        "temporaryArmorIncrement": 1,
+        "normalArmorIncrement": 0,
+        "restingPhase": "ACTION",
+        "persistsUntilOwnNextPrepare": true
+      }
+    },
+    {
+      "id": "ORDER-04-PLAN",
+      "categories": [
+        "order",
+        "boundary",
+        "normal"
+      ],
+      "status": "baseline-pending-decision",
+      "relatedDecisions": [
+        "D04",
+        "D05"
+      ],
+      "precondition": "HP=4、手牌4、牌堆充足；当前为行动者第1轮 ORDER。",
+      "input": {
+        "operation": "applyAction",
+        "actor": "$active",
+        "action": {
+          "type": "ORDER",
+          "order": "PLAN"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "drawnCount": 3,
+        "handCountBeforeForcedDiscard": 7,
+        "restingPhase": "DISCARD",
+        "forcedDiscardCount": 1,
+        "legalActionsOnly": [
+          "DISCARD"
+        ],
+        "slashLimitAssumed": 1,
+        "afterForcedDiscard": {
+          "handCount": 6,
+          "restingPhase": "ACTION",
+          "slashLimit": 1
+        },
+        "note": "斩击额度与强制弃牌时点为推荐默认，见 D05。",
+        "ifHandEmptyAfterSupply": {
+          "condition": "构造手牌0、抽牌堆空、弃牌堆空；实际抽到0张",
+          "forcedDiscardSkipped": true,
+          "restingPhase": "ACTION",
+          "slashLimit": 1,
+          "note": "无可弃牌时不卡死、不报错、不耗随机；见 ORDER-10 与 D05。"
+        }
+      }
+    },
+    {
+      "id": "DISCARD-01-EXACT-EXCESS",
+      "categories": [
+        "discard",
+        "normal",
+        "boundary"
+      ],
+      "status": "baseline-pending-decision",
+      "relatedDecisions": [
+        "D06"
+      ],
+      "precondition": "HP=4、无军心奖励、有序手牌 [h1,h2,h3,h4,h5,h6]、合法 ACTION，提交 END_ACTION 后进入整理。",
+      "input": {
+        "operation": "applyAction",
+        "actor": "$active",
+        "action": {
+          "type": "DISCARD",
+          "cardIds": [
+            "h5",
+            "h6"
+          ]
+        }
+      },
+      "expect": {
+        "ok": true,
+        "handAfter": [
+          "h1",
+          "h2",
+          "h3",
+          "h4"
+        ],
+        "handLimit": 4,
+        "turnEnded": true,
+        "invalidAlternativeExamples": {
+          "discardOneCard": "非法（少弃）",
+          "discardThreeCards": "非法（按推荐默认不许多弃）"
+        }
+      }
+    },
+    {
+      "id": "VIEW-01-PRIVATE-HAND",
+      "categories": [
+        "projection",
+        "security",
+        "normal"
+      ],
+      "status": "baseline-pending-decision",
+      "construction": "选将完成后的内部状态夹具：p1=LORD，p2=REBEL，其余身份按五人计数补齐（未公开）；privateHands={p1:[h11..h14], p2:[h21..h24]}，所有实例互异且不在公开区。",
+      "input": {
+        "operation": "projectView",
+        "viewers": [
+          "p1",
+          "p2"
+        ]
+      },
+      "expectForViewerP1": {
+        "self.playerId": "p1",
+        "self.role": "LORD",
+        "self.hand[].id": [
+          "h11",
+          "h12",
+          "h13",
+          "h14"
+        ],
+        "publicPlayerP2": {
+          "handCount": 4,
+          "containsHandField": false
+        },
+        "serializedViewDoesNotContain": [
+          "h21",
+          "h22",
+          "h23",
+          "h24",
+          "seed",
+          "rngState",
+          "REBEL"
+        ],
+        "deckOrderNotPresent": true
+      },
+      "relatedDecisions": [
+        "D08"
+      ],
+      "expectForViewerP2": {
+        "self.role": "REBEL",
+        "self.hand[].id": [
+          "h21",
+          "h22",
+          "h23",
+          "h24"
+        ],
+        "publicPlayerP1.publicRole": "LORD",
+        "serializedViewDoesNotContain": [
+          "h11",
+          "h12",
+          "h13",
+          "h14",
+          "seed",
+          "rngState"
+        ]
+      }
+    },
+    {
+      "id": "ERR-01-REJECTION-PRESERVES-STATE",
+      "categories": [
+        "illegal",
+        "normal"
+      ],
+      "status": "deterministic-design",
+      "precondition": "处于合法 ORDER 阶段，当前行动者为 p1。保存完整内部状态快照 S0。",
+      "rejectedInputs": [
+        {
+          "actor": "p2",
+          "action": {
+            "type": "ORDER",
+            "order": "NORMAL"
+          }
+        },
+        {
+          "actor": "p1",
+          "action": {
+            "type": "ORDER",
+            "order": "INVALID"
+          }
+        },
+        {
+          "actor": "p1",
+          "action": {
+            "type": "PICK_HERO",
+            "heroId": "cao_cao"
+          }
+        },
+        {
+          "actor": "p1",
+          "action": {
+            "type": "END_ACTION"
+          }
+        },
+        {
+          "actor": "p1",
+          "action": {
+            "type": "DISCARD",
+            "cardIds": []
+          }
+        }
+      ],
+      "expect": {
+        "allOkFalse": true,
+        "errorsInProposedCodes": [
+          "NOT_YOUR_TURN",
+          "ILLEGAL_ACTION"
+        ],
+        "stateAfterEachDeepEqualsS0": true,
+        "rngProgressEqualsS0": true,
+        "followingLegalSequenceMatchesControl": true
+      }
+    }
+  ]
+}
